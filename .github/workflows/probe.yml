@@ -1,4 +1,4 @@
-# Throwaway: which ways of making a tag GitHub lets a workflow token take.
+# Throwaway: which ways of making a tag GitHub lets the token of a workflow take.
 name: Probe
 on:
   workflow_dispatch:
