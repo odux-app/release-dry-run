@@ -1,0 +1,23 @@
+# Throwaway: what the snippet's build gives on CI's Linux, to hold against a Mac's.
+name: Probe the build
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Build the snippet and say what it is
+        working-directory: packages/runtime
+        run: |
+          node -e '
+          import("./snippet/build.ts").then(async (m) => {
+            const { createHash } = await import("node:crypto");
+            const s = await m.buildSnippet();
+            const start = (t) => createHash("sha384").update(t).digest("hex").slice(0, 16);
+            console.log("runtime", s.runtime.name, Buffer.byteLength(s.runtime.text));
+            console.log("loader", "loader." + start(s.loader.text) + ".js", Buffer.byteLength(s.loader.text));
+            console.log("engine", s.engine);
+          });'
