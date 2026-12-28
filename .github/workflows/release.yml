@@ -179,7 +179,7 @@ jobs:
           done
 
       - name: Use the published packages from npm, once it serves them
-        if: steps.ci.outputs.passed == 'true' && env.DRY_RUN != 'true'
+        if: steps.ci.outputs.passed == 'true'
         # npm's tarballs, unpacked into an empty project outside the repo:
         # every entry point imports in Node with its source's exports, and
         # type-checks. For some minutes after a release npm can still answer
