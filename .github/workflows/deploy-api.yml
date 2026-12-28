@@ -1,0 +1,96 @@
+# A throwaway copy of a deploy workflow, to see its gate in real runs. Its
+# lines are the workflow's own up to the step that decides whether to deploy.
+# After that it deploys nothing: it says what it would have deployed.
+name: Deploy the API
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+# One deploy at a time, in merge order: a newer one waits, so an older one
+# never lands after it.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  # To read whether CI passed on a commit.
+  actions: read
+
+jobs:
+  deploy:
+    name: Deploy flows.odux.app
+    # After CI passed on a merge to master, or on a run of it started by hand
+    # on master. Never after a PR's run, though that is CI's too. By hand,
+    # only from master.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pick the commit CI passed on
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          CHECKED: ${{ github.event.workflow_run.head_sha }}
+          MASTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = workflow_run ]; then
+            echo "sha=$CHECKED" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$MASTER&branch=master&status=success" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')
+          if [ "$passed" = 0 ]; then
+            echo "::error::CI hasn't passed on master's $MASTER, so it isn't deployed. Run CI on master from the Actions tab: once it passes, it deploys what changed."
+            exit 1
+          fi
+          echo "sha=$MASTER" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.commit.outputs.sha }}
+          # All of it, to compare with the commit that is live.
+          fetch-depth: 0
+      # What the Worker is built from. A run started by hand deploys whatever
+      # changed. The first deploy finds nothing at the address, and deploys.
+      - name: Decide whether the API changed since what is live
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          live="$(curl -fsS --max-time 30 https://flows.odux.app/commit.txt || true)"
+          known=false
+          if [[ "$live" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$live^{commit}" 2>/dev/null; then known=true; fi
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "Started by hand: deploying $SHA."
+          elif [ "$known" = true ] && git merge-base --is-ancestor "$SHA" "$live"; then
+            # A run of CI on an older commit, run again after a newer one
+            # went live, never takes the API back.
+            echo "$live, which is live, already has $SHA: nothing to deploy."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$known" = false ] || ! git merge-base --is-ancestor "$live" "$SHA"; then
+            echo "flows.odux.app doesn't say which commit of master it serves: deploying $SHA."
+          elif git diff --quiet "$live" "$SHA" -- apps/api packages/flow-schema packages/engine-core \
+            pnpm-lock.yaml pnpm-workspace.yaml .github/actions/setup .github/workflows/deploy-api.yml; then
+            echo "Nothing the API is built from changed between $live, which is live, and $SHA."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            echo "The API changed between $live, which is live, and $SHA: deploying."
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+      - name: Say what would be deployed
+        if: steps.changed.outputs.deploy == 'true'
+        env:
+          COMMIT: ${{ steps.commit.outputs.sha }}
+        run: echo "Would deploy $COMMIT." | tee -a "$GITHUB_STEP_SUMMARY"
