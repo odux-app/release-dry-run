@@ -88,7 +88,6 @@ jobs:
         run: |
           # The packages and their versions, from .changeset/config.json's
           # one fixed group, in the order they depend on each other.
-          echo "A planted failure: the step that finds what to publish fails."; exit 1
           specs="$(node -e '
             const { readFileSync, readdirSync } = require("node:fs");
             const read = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -180,7 +179,7 @@ jobs:
           done
 
       - name: Use the published packages from npm, once it serves them
-        if: steps.ci.outputs.passed == 'true'
+        if: steps.ci.outputs.passed == 'true' && env.DRY_RUN != 'true'
         # npm's tarballs, unpacked into an empty project outside the repo:
         # every entry point imports in Node with its source's exports, and
         # type-checks. For some minutes after a release npm can still answer
@@ -218,7 +217,7 @@ jobs:
             echo "Tagged $commit as $tag$([ "$DRY_RUN" = true ] && echo ' (dry run)')." | tee -a "$GITHUB_STEP_SUMMARY"
           done < "$RUNNER_TEMP/tags"
           if [ "$DRY_RUN" = true ]; then
-            git push --dry-run origin $refs
+            git push origin $refs
           else
             git push origin $refs
           fi
