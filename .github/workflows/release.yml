@@ -88,6 +88,7 @@ jobs:
         run: |
           # The packages and their versions, from .changeset/config.json's
           # one fixed group, in the order they depend on each other.
+          echo "A planted failure: the step that finds what to publish fails."; exit 1
           specs="$(node -e '
             const { readFileSync, readdirSync } = require("node:fs");
             const read = (file) => JSON.parse(readFileSync(file, "utf8"));
