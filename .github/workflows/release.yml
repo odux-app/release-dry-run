@@ -246,7 +246,7 @@ jobs:
               echo "::warning title=A tag to make by hand::GitHub lets no workflow tag $commit as $tag, because that commit's workflow files aren't the default branch's. With push rights to this repo: $by_hand"
               echo "$tag has no tag, and no workflow may make it. With push rights to this repo: \`$by_hand\`" >> "$GITHUB_STEP_SUMMARY"
             else
-              echo "::error title=A tag that wasn't made::Pushing $tag on $commit failed. Once what stopped it is put right, the next run makes the tag, or by hand: $by_hand"
+              echo "::error title=A tag that wasn't made::Pushing $tag on $commit failed, so that version has no tag. With push rights to this repo: $by_hand"
               failed=1
             fi
           done < "$RUNNER_TEMP/tags"
