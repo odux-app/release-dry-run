@@ -84,7 +84,7 @@ jobs:
       # To read whether CI passed on this commit.
       actions: read
       # To push the release's tags.
-      contents: read
+      contents: write
       # npm's trusted publishing: the run proves to npm which workflow it is.
       id-token: write
     env:
