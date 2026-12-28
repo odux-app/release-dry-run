@@ -1,0 +1,41 @@
+# Throwaway: which ways of making a tag GitHub lets a workflow's own token take.
+name: Probe
+on:
+  workflow_dispatch:
+    inputs:
+      old:
+        description: An older commit, whose workflow files differ from the default branch's
+        required: true
+      same:
+        description: A commit before the head whose workflow files are the head's
+        required: true
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD: ${{ inputs.old }}
+      SAME: ${{ inputs.same }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Push a tag on the head
+        continue-on-error: true
+        run: git push origin "$GITHUB_SHA:refs/tags/probe-push-head"
+      - name: Push a tag on an earlier commit with the head's workflow files
+        continue-on-error: true
+        run: git push origin "$SAME:refs/tags/probe-push-same"
+      - name: Push a tag on an older commit
+        continue-on-error: true
+        run: git push origin "$OLD:refs/tags/probe-push-old"
+      - name: Make a ref through the API on an older commit
+        continue-on-error: true
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/probe-api-old" -f sha="$OLD"
+      - name: Make a release through the API on an older commit
+        continue-on-error: true
+        run: gh release create probe-release-old --repo "$GITHUB_REPOSITORY" --target "$OLD" --title probe --notes probe
+      - name: Say which tags exist now
+        run: git ls-remote --tags origin | grep probe || echo "no probe tag exists"
